@@ -9,7 +9,7 @@ The analyses combine stool metagenomics, plasma metabolomics and clinical measur
 ## Study populations
 
 | Population | Participants | Research question |
-|---|---:|---|
+|---|---|---|
 | IMI-DIRECT at baseline | 775 | How does microbial gene family richness relate to metabolic health in people with prediabetes? |
 | IMI-DIRECT with four-year glycemic outcomes | 637 | Can baseline clinical, microbial and metabolic features distinguish regression to normal glycemic regulation, persistent prediabetes and incident T2D? |
 | IMI-DIRECT with paired stool samples | 452 | How do changes in the gut microbiome relate to changes in metabolic traits over 48 months? |
