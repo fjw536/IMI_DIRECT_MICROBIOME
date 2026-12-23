@@ -2,8 +2,6 @@
 
 Analysis code accompanying **Fan et al. *A depleted but modifiable gut microbiome predicts incident type 2 diabetes*.**
 
-Published in ***Nature Metabolism (2027)***
-
 This repository contains R and Python code for investigating whether gut microbial gene family richness at baseline is associated with progression from prediabetes to type 2 diabetes (T2D) over four years. The analyses combine stool metagenomics, plasma metabolomics and clinical measurements. They also examine how microbial richness and individual bacterial species respond to dietary interventions.
 
 ## Study populations
@@ -47,4 +45,4 @@ The repository provides analysis code. Participant-level clinical, metabolomic a
 
 ## Contact
 
-For questions about the code or study, contact [Yong Fan](yong.fan@sund.ku.dk) or [Oluf Borbye Pedersen](oluf@sund.ku.dk).
+For questions about the code or study, contact Yong Fan(yong.fan@sund.ku.dk) or Oluf Borbye Pedersen(oluf@sund.ku.dk).
