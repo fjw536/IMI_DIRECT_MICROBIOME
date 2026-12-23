@@ -2,7 +2,7 @@
 
 Analysis code accompanying **Fan et al. *A depleted but modifiable gut microbiome predicts incident type 2 diabetes*.**
 
-Published in Nature Metabolism (2027)
+Published in ***Nature Metabolism (2027)***
 
 This repository contains R and Python code for investigating whether gut microbial gene family richness at baseline is associated with progression from prediabetes to type 2 diabetes (T2D) over four years. The analyses combine stool metagenomics, plasma metabolomics and clinical measurements. They also examine how microbial richness and individual bacterial species respond to dietary interventions.
 
@@ -15,7 +15,7 @@ This repository contains R and Python code for investigating whether gut microbi
 | IMI-DIRECT with paired stool samples | 452 | How do changes in the gut microbiome relate to changes in metabolic traits over 48 months? |
 | FINRISK | 5,524 | Does the association between baseline gene family richness and incident T2D replicate over 16 years in an independent population? |
 
-The two IMI-DIRECT follow-up groups are subsets of the baseline cohort. FINRISK provides independent replication of the richness–T2D association. The prediction models are evaluated internally using held-out IMI-DIRECT participants.
+The two follow-up groups are subsets of the IMI-DIRECT cohort. FINRISK provides independent replication of the richness–T2D association. The prediction models are evaluated internally using held-out IMI-DIRECT participants.
 
 ## Guide to the code
 
