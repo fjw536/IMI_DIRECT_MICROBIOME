@@ -2,7 +2,7 @@
 ## Figure 2 | Gut microbial gene family richness and metabolic
 ## health in IMI-DIRECT participants with prediabetes (n = 775)
 ##
-## a-d: Cross-sectional MaAsLin3 abundance models
+## a-b: Cross-sectional MaAsLin3 abundance models
 ##   Outcome ~ Gene_richness + Sex + Age + CenterID + Cell_count
 ##   Clinical outcomes: log transformation, no normalization
 ##   Microbial profiles: >10% detected, then MaAsLin3 CLR
