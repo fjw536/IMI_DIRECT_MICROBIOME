@@ -1,6 +1,6 @@
 # IMI-DIRECT | Gut microbial gene family richness and type 2 diabetes
 
-Analysis code accompanying **Fan et al. *A depleted but modifiable gut microbiome predicts incident type 2 diabetes*.** published in _**Nature Metabolism**_ (2027)
+Analysis code accompanying **Fan et al. *A depleted but modifiable gut microbiome predicts incident type 2 diabetes*,** published in _**Nature Metabolism**_ (2027)
 
 This repository contains R and Python code for investigating whether gut microbial gene family richness at baseline is associated with progression from prediabetes to type 2 diabetes (T2D) over four years. 
 
