@@ -1,613 +1,233 @@
-# Figure 3a
-# OR for gene richness (binary)
-library(dplyr)
-library(broom)
+############################################################
+## Figure 3 | Baseline gut microbial gene family richness,
+## metabolic clusters and incident type 2 diabetes (IMI-DIRECT)
+##
+## 3a  Logistic regression for T2D at 48 months per 1 SD
+##     increase in baseline gene family richness.
+##     Unadjusted, sex only, and three nested models:
+##     1  Age, sex and study center
+##     2  Model 1 + bacterial cell count, BMI and waist-to-hip ratio
+##     3  Model 2 + lifestyle score
+##
+## 3c  Within each sex, median-impute 37 clinical traits,
+##     winsorize at the 1st and 99th percentiles, selectively
+##     log-transform and standardize. Pool participants for
+##     k-means clustering (k = 4). Evaluate DB and KL indices
+##     for k = 2-5 and bootstrap Jaccard stability (100 samples).
+##
+## 3d  Compare MC_3/MC_4 with MC_1/MC_2 overall and within
+##     each supplied richness group, adjusting for age, sex
+##     and study center. Stratified estimates do not test interaction.
+##
+## Both forest plots report odds ratios, 95% Wald confidence
+## intervals and two-sided P values using model-specific complete cases.
+############################################################
 
-df <- read.delim('/Users/fjw536/Library/CloudStorage/OneDrive-UniversityofCopenhagen/Desktop/DIRECT/DIRECT_reanalysis/gene_richness_df.txt', header = T, row.names = 1, check.names = F) # Load the dataset and reclassifiy the LGC and HGC
+# Run from the project folder. Change these paths if needed.
+risk_file <- "Inputs/gene_richness_df.txt"
+meta_file <- "Inputs/Meta_data_0m_775.rdata"
+follow_file <- "Meta_data/WP2.1_775-48m_ClinVar_M.csv" # optional, tab-delimited
+out <- "Outputs/Figure_3"
+dir.create(out, recursive = TRUE, showWarnings = FALSE)
+# Requires NbClust, ComplexHeatmap and circlize for panel c.
+save_table <- function(x, name) write.csv(x, file.path(out, name), row.names = FALSE)
+require_fields <- function(x, fields) {
+  missing <- setdiff(fields, names(x))
+  if (length(missing)) stop("Missing fields: ", paste(missing, collapse = ", "))
+}
+check_levels <- function(x, allowed) {
+  bad <- setdiff(unique(as.character(x[!is.na(x)])), allowed)
+  if (length(bad)) stop("Unexpected values: ", paste(bad, collapse = ", "))
+  factor(x, levels = allowed)
+}
+read_tab <- function(path) {
+  # Preserve leading zeros in the ID column.
+  d <- read.delim(path, row.names = 1, check.names = FALSE, colClasses = "character")
+  d[] <- lapply(d, type.convert, as.is = TRUE)
+  d
+}
+if (!file.exists(risk_file) && file.exists("gene_richness_df.txt"))
+  risk_file <- "gene_richness_df.txt"
+risk <- read_tab(risk_file)
+require_fields(risk, c("T2D_48m","bsl_gene_richness","Sex","bsl_age","bsl_centerID",
+                       "bsl_cell_count","BMI","Waist.Hip","lifestyle_score",
+                       "Gene_richness_binary","Cluster_highrisk"))
+if (is.logical(risk$T2D_48m)) risk$T2D_48m <- as.integer(risk$T2D_48m)
+risk$T2D_48m <- as.integer(check_levels(risk$T2D_48m, c("0","1"))) - 1L
+risk$Sex <- factor(risk$Sex)
+risk$bsl_centerID <- factor(risk$bsl_centerID)
+stopifnot(is.numeric(risk$bsl_gene_richness),
+          isTRUE(sd(risk$bsl_gene_richness, na.rm = TRUE) > 0))
+# One SD is calculated once over all nonmissing richness values in the input.
+risk$gene_richness_z <- as.numeric(scale(risk$bsl_gene_richness))
 
-# OR for gene richness (continuous, per SD)
-
-df <- df %>%
-  mutate(
-    gene_richness_z = scale(bsl_gene_richness)
-  )
-
-
-
-model_gr_cont_un <- glm(
-  T2D_48m ~ gene_richness_z, 
-  data = df,
-  family = binomial
-)
-
-model_gr_cont_un <- tidy(model_gr_cont_un) %>%
-  filter(term == "gene_richness_z") %>%
-  mutate(
-    OR = exp(estimate),
-    CI_low = exp(estimate - 1.96 * std.error),
-    CI_high = exp(estimate + 1.96 * std.error)
-  ) %>%
-  dplyr::select(OR, CI_low, CI_high, p.value)
-
-model_gr_cont_un
-
-model_gr_cont_sex <- glm(
-  T2D_48m ~ gene_richness_z + Sex, 
-  data = df,
-  family = binomial
-)
-
-or_gr_cont_sex <- tidy(model_gr_cont_sex) %>%
-  filter(term == "gene_richness_z") %>%
-  mutate(
-    OR = exp(estimate),
-    CI_low = exp(estimate - 1.96 * std.error),
-    CI_high = exp(estimate + 1.96 * std.error)
-  ) %>%
-  dplyr::select(OR, CI_low, CI_high, p.value)
-
-or_gr_cont_sex
-
-or_gr_cont_1 <- tidy(model_gr_cont_1) %>%
-  filter(term == "gene_richness_z") %>%
-  mutate(
-    OR = exp(estimate),
-    CI_low = exp(estimate - 1.96 * std.error),
-    CI_high = exp(estimate + 1.96 * std.error)
-  ) %>%
-  dplyr::select(OR, CI_low, CI_high, p.value)
-
-
-model_gr_cont_1 <- glm(
-  T2D_48m ~ gene_richness_z + bsl_age + Sex + bsl_centerID, 
-  data = df,
-  family = binomial
-)
-or_gr_cont_1 <- tidy(model_gr_cont_1) %>%
-  filter(term == "gene_richness_z") %>%
-  mutate(
-    OR = exp(estimate),
-    CI_low = exp(estimate - 1.96 * std.error),
-    CI_high = exp(estimate + 1.96 * std.error)
-  ) %>%
-  dplyr::select(OR, CI_low, CI_high, p.value)
-
-or_gr_cont_1
-
-model_gr_cont_2 <- glm(
-  T2D_48m ~ gene_richness_z + bsl_age + Sex + bsl_centerID + bsl_cell_count + BMI + Waist.Hip,
-  data = df,
-  family = binomial
-)
-or_gr_cont_2 <- tidy(model_gr_cont_2) %>%
-  filter(term == "gene_richness_z") %>%
-  mutate(
-    OR = exp(estimate),
-    CI_low = exp(estimate - 1.96 * std.error),
-    CI_high = exp(estimate + 1.96 * std.error)
-  ) %>%
-  dplyr::select(OR, CI_low, CI_high, p.value)
-
-or_gr_cont_2
-
-model_gr_cont_3 <- glm(
-  T2D_48m ~ gene_richness_z + bsl_age + Sex + bsl_centerID + bsl_cell_count + BMI + Waist.Hip + lifestyle_score,
-  data = df,
-  family = binomial
-)
-or_gr_cont_3 <- tidy(model_gr_cont_3) %>%
-  filter(term == "gene_richness_z") %>%
-  mutate(
-    OR = exp(estimate),
-    CI_low = exp(estimate - 1.96 * std.error),
-    CI_high = exp(estimate + 1.96 * std.error)
-  ) %>%
-  dplyr::select(OR, CI_low, CI_high, p.value)
-
-or_gr_cont_3
-
-
-library(broom)
-library(dplyr)
-
-extract_or <- function(model, label) {
-  tidy(model) %>%
-    filter(term == "gene_richness_z") %>%
-    mutate(
-      OR = exp(estimate),
-      CI_low = exp(estimate - 1.96 * std.error),
-      CI_high = exp(estimate + 1.96 * std.error),
-      model = label
-    ) %>%
-    dplyr::select(model, OR, CI_low, CI_high, p.value)
+# Shared logistic regression and plotting functions
+fit_or <- function(d, formula, term, label) {
+  dat <- d[complete.cases(d[, all.vars(formula), drop = FALSE]), , drop = FALSE]
+  if (length(unique(dat$T2D_48m)) != 2L) stop(label, ": need both outcome categories.")
+  m <- glm(formula, data = dat, family = binomial(), na.action = na.fail)
+  s <- coef(summary(m))
+  if (!m$converged || !term %in% rownames(s)) stop(label, ": exposure not estimable.")
+  b <- s[term, 1]
+  se <- s[term, 2]
+  odds <- exp(b + c(0, -1.96, 1.96) * se)
+  if (any(!is.finite(odds) | odds <= 0)) stop(label, ": check separation.")
+  data.frame(label, n = nobs(m), cases = sum(dat$T2D_48m), OR = odds[1],
+             CI_low = odds[2], CI_high = odds[3], p.value = s[term, 4],
+             formula = paste(deparse(formula), collapse = " "), row.names = NULL)
+}
+forest <- function(z, filename, title, color) {
+  pdf(file.path(out, filename), width = 8.6, height = 1.45 + 0.47 * nrow(z))
+  on.exit(dev.off(), add = TRUE)
+  par(mar = c(3.6, 10, 1.9, 16), las = 1, family = "sans")
+  y <- rev(seq_len(nrow(z)))
+  limits <- range(c(1, z$CI_low, z$CI_high)) * c(0.92, 1.08)
+  plot(z$OR, y, type = "n", log = "x", xlim = limits, ylim = c(0.5, max(y)+0.5),
+       yaxt = "n", xlab = "", ylab = "", bty = "n", cex.axis = 0.86)
+  axis(2, at = y, labels = z$label, tick = FALSE, cex.axis = 0.88)
+  abline(v = 1, lty = 2, col = "grey55")
+  segments(z$CI_low, y, z$CI_high, y, lwd = 1.5)
+  points(z$OR, y, pch = 21, bg = color, cex = 1.5)
+  mtext(title, side = 1, line = 2.35, cex = 0.88)
+  par(xpd = NA)
+  edge <- 10^par("usr")[2]
+  x2 <- 10^(log10(edge) + 1.85 * diff(par("usr")[1:2]) / par("pin")[1])
+  text(edge, y, sprintf("%.2f (%.2f - %.2f)", z$OR, z$CI_low, z$CI_high), adj = 0, cex = 0.88)
+  text(x2, y, ifelse(z$p.value < .001, "<0.001", sprintf("%.3f", z$p.value)), adj = 0, cex = 0.88)
+  text(c(edge, x2), max(y)+0.72, c("OR (95% CI)", "P"), adj = 0, font = 2, cex = 0.88)
 }
 
-or_all_models <- bind_rows(
-  extract_or(model_gr_cont_un, "Unadjusted"),
-  extract_or(model_gr_cont_sex, "Model 1"),
-  extract_or(model_gr_cont_1, "Model 2"),
-  extract_or(model_gr_cont_2, "Model 3"),
-  extract_or(model_gr_cont_3, "Model 4")
-)
+# Figure 3a. Preserve the sex-only fit without renumbering Models 1-3.
+f1 <- T2D_48m ~ gene_richness_z + bsl_age + Sex + bsl_centerID
+f2 <- update(f1, . ~ . + bsl_cell_count + BMI + Waist.Hip)
+forms <- list(Unadjusted = T2D_48m ~ gene_richness_z,
+              "Sex only" = T2D_48m ~ gene_richness_z + Sex,
+              "Model 1" = f1, "Model 2" = f2,
+              "Model 3" = update(f2, . ~ . + lifestyle_score))
+or_all_models <- do.call(rbind, lapply(names(forms), function(nm)
+  fit_or(risk, forms[[nm]], "gene_richness_z", nm)))
+save_table(or_all_models, "Figure_3a_OR.csv")
+forest(or_all_models, "Plot_OR_baseline_microbial_generichness.pdf",
+       "Odds ratio per 1 SD higher baseline gene family richness", "#2C7FB8")
 
-plot_df <- or_all_models %>%
-  mutate(
-    model = factor(
-      model,
-      levels = rev(c(
-        "Unadjusted",
-        "Model 1",
-        "Model 2",
-        "Model 3"
-      )
-    )),
-    label_or = sprintf("%.2f (%.2f–%.2f)", OR, CI_low, CI_high),
-    label_p = ifelse(
-      p.value < 0.001,
-      "p < 0.001",
-      paste0("p = ", formatC(p.value, format = "f", digits = 3))
-    )
-  )
-
-library(ggplot2)
-
-plot_OR <- ggplot(plot_df, aes(y = model, x = OR)) +
-  
-  # Reference line
-  geom_vline(xintercept = 1, linetype = "dashed", color = "grey50") +
-  
-  # CI bars
-  geom_errorbarh(
-    aes(xmin = CI_low, xmax = CI_high),
-    height = 0.22,
-    size = 0.8,
-    color = "black"
-  ) +
-  
-  # Point estimates
-  geom_point(
-    size = 3.6,
-    shape = 21,
-    fill = "#2C7FB8",
-    color = "black"
-  ) +
-  
-  # OR (CI) text
-  geom_text(
-    aes(label = label_or),
-    x = max(plot_df$CI_high) * 1.15,
-    hjust = 0,
-    size = 3.8
-  ) +
-  # Log-scaled x-axis (ORs remain ORs)
-  scale_x_log10(
-    breaks = c(0.5, 0.75, 1, 1.25),
-    limits = c(
-      min(plot_df$CI_low) * 0.8,
-      max(plot_df$CI_high) * 1.5
-    )
-  ) +
-  
-  labs(
-    x = "Odds ratio\n(per 1 SD increase in microbial gene family richness)",
-    y = NULL
-    # title = "Baseline microbial gene family richness and\n risk of incident type 2 diabetes",
-    # subtitle = "Unadjusted and sequentially adjusted logistic regression models"
-  ) +
-  
-  theme_linedraw(base_size = 13) +
-  theme(
-    panel.grid.major.y = element_blank(),
-    panel.grid.minor = element_blank(),
-    axis.line.x = element_line(color = "black"),
-    plot.title = element_text(face = "bold", size = 14),
-    plot.subtitle = element_text(size = 11),
-    axis.text.y = element_text(size = 13, color = 'black'),
-    plot.margin = margin(10, 90, 10, 10)
-  )
-
-pdf('Outputs/Plot_OR_baseline_microbial_generichness.pdf', height = 3, width = 5)
-print(plot_OR)
-dev.off()
-
-
-# Figure 3c
-# Load necessary libraries
-library(NbClust)
-library(fpc)
-library(cluster)
-library(effsize)
-setwd('/Users/fjw536/OneDrive - University of Copenhagen/Desktop/DIRECT/DIRECT_reanalysis/')
-lifestyle <- read.delim('/Users/fjw536/Library/CloudStorage/OneDrive-UniversityofCopenhagen/Desktop/DIRECT/DIRECT_reanalysis/Meta_data/Lifestyle_score.txt', header = T, row.names = 2)
-# Load the data
-data <- read.table("Meta_data/Meta_for_clustering.txt", header = TRUE, sep = "\t", row.names = 1)
-data$'lifescore' <- lifestyle[rownames(data), 'LifestyleScore']
-
-saveRDS(data, 'Meta_data/Meta_for_clustering.Rdata')
-
-data <- meta_0m_775[, c(2, 10:30, 34:49)]
-
-# Split data by gender
-men_data <- data[data$Sex == "Male", ]
-women_data <- data[data$Sex == "Female", ]
-
-# Function to pre-process the data
-preprocess_data <- function(data) {
-  # Winsorization
-  for (col in colnames(data)) {
-    if (is.numeric(data[[col]])) {
-      data[[col]][is.na(data[[col]])] <- median(data[[col]], na.rm = TRUE)  # Replace NAs with the median
-      data[[col]] <- pmin(pmax(data[[col]], quantile(data[[col]], 0.01, na.rm = TRUE)), quantile(data[[col]], 0.99, na.rm = TRUE))
-    }
+# Figure 3c. Use the metadata actually used by the original clustering step.
+meta <- if (file.exists(meta_file)) readRDS(meta_file) else get("meta_0m_775")
+stopifnot(!is.null(rownames(meta)), !anyDuplicated(rownames(meta)),
+          ncol(meta) >= 49, "Sex" %in% names(meta))
+traits <- as.data.frame(meta[, c(10:30, 34:49), drop = FALSE], optional = TRUE)
+stopifnot(all(vapply(traits, is.numeric, logical(1))), !anyDuplicated(names(traits)),
+          all(meta$Sex %in% c("Male","Female")))
+preprocess <- function(x) {
+  if (all(is.na(x)) || any(is.infinite(x))) stop("Missing or infinite trait within sex.")
+  x[is.na(x)] <- median(x, na.rm = TRUE)
+  lim <- quantile(x, c(.01, .99), names = FALSE)
+  x <- pmin(pmax(x, lim[1]), lim[2])
+  if (sd(x) == 0) stop("Constant trait after winsorization.")
+  if (shapiro.test(x)$p.value < .05) {
+    if (min(x) <= 0) x <- x + abs(min(x)) + 1
+    x <- log10(x + 1)
   }
-  
-  # Log transformation for non-normally distributed variables
-  for (col in colnames(data)) {
-    if (is.numeric(data[[col]])) {
-      shapiro_test <- shapiro.test(data[[col]])
-      if (shapiro_test$p.value < 0.05) {
-        min_val <- min(data[[col]], na.rm = TRUE)
-        if (min_val <= 0) {
-          data[[col]] <- data[[col]] + abs(min_val) + 1  # Shift values to be positive
-        }
-        data[[col]] <- log10(data[[col]] + 1)  # log10(x+1) to handle zero values
-      }
-    }
-  }
-  
-  # Scaling
-  for (col in colnames(data)) {
-    if (is.numeric(data[[col]])) {
-      data[[col]] <- scale(data[[col]])
-    }
-  }
-  
-  return(data)
+  as.numeric(scale(x))
 }
-
-# Pre-process the data, excluding the first column which is the gender
-men_data <- preprocess_data(men_data[, 2:ncol(men_data)])
-women_data <- preprocess_data(women_data[, 2:ncol(women_data)])
-
-
-# Combine pre-processed data
-combined_data <- rbind(men_data, women_data)
-
-# Remove non-numeric columns for clustering
-numeric_data <- combined_data[sapply(combined_data, is.numeric)]
-
-# Function to determine the optimal number of clusters using a specific index with a limited number of clusters
-determine_optimal_clusters <- function(data, index, min_clusters = 2, max_clusters = 5) {
-  nbclust_result <- NbClust(data, distance = "euclidean", min.nc = min_clusters, max.nc = max_clusters, method = "kmeans", index = index)
-  print(str(nbclust_result))  # Print the structure of the result
-  # Check if Best.nc is a matrix or a list and handle accordingly
-  if (is.matrix(nbclust_result$Best.nc)) {
-    return(nbclust_result$Best.nc[1, "Number_clusters"])
-  } else if (is.list(nbclust_result$Best.nc)) {
-    return(nbclust_result$Best.nc$Number_clusters)
-  } else if (is.numeric(nbclust_result$Best.nc)) {
-    return(nbclust_result$Best.nc)
-  } else {
-    stop("Unexpected structure of NbClust result.")
-  }
+by_sex <- function(sex) {
+  d <- traits[meta$Sex == sex, , drop = FALSE]
+  d[] <- lapply(d, preprocess)
+  as.matrix(d)
 }
-
-
-# Determine optimal number of clusters using DB index
+X <- rbind(by_sex("Male"), by_sex("Female"))
+stopifnot(setequal(rownames(X), rownames(meta)), all(is.finite(X)))
+indices <- lapply(c("db", "kl"), function(index) {
+  set.seed(123)
+  v <- NbClust::NbClust(X, distance = "euclidean", min.nc = 2, max.nc = 5,
+                        method = "kmeans", index = index)$Best.nc
+  data.frame(index, suggested_k = as.numeric(v[1]), index_value = as.numeric(v[2]))
+})
+save_table(do.call(rbind, indices), "Figure_3c_cluster_indices.csv")
+# k is fixed as in the supplied analysis, irrespective of the diagnostics.
 set.seed(123)
-optimal_clusters_db <- determine_optimal_clusters(numeric_data, "db", max_clusters = 5)
+km <- kmeans(X, centers = 4, nstart = 25)
+mc <- paste0("MC_", 1:4)
+# Original mapping: 1 -> 2, 2 -> 4, 3 -> 1, 4 -> 3.
+grp <- setNames(mc[c(2,4,1,3)[km$cluster]], rownames(X))
+save_table(data.frame(cluster = mc[c(2,4,1,3)], km$centers, check.names = FALSE),
+           "Figure_3c_centroids.csv")
 
-# Determine optimal number of clusters using KL index
+# Compare each original cluster with its best bootstrap match.
+# Count repeated sample draws with multiplicity in both memberships.
 set.seed(123)
-optimal_clusters_kl <- determine_optimal_clusters(numeric_data, "kl", max_clusters = 5)
+boot <- replicate(100, {
+  ix <- sample.int(nrow(X), replace = TRUE)
+  ref <- grp[ix]
+  alt <- kmeans(X[ix, , drop = FALSE], centers = 4, nstart = 25)$cluster
+  vapply(mc, function(g) {
+    if (!any(ref == g)) return(NA_real_)
+    max(vapply(1:4, function(j)
+      sum(ref == g & alt == j) / sum(ref == g | alt == j), numeric(1)))
+  }, numeric(1))
+})
+jac <- rowMeans(boot, na.rm = TRUE)
+save_table(data.frame(cluster = mc, mean_Jaccard = jac, stable = jac > .80,
+                      replicates = rowSums(is.finite(boot))), "Figure_3c_stability.csv")
 
-
-# Choose the optimal number of clusters based on the indices
-best_num_clusters <- max(optimal_clusters_kl)
-best_num_clusters <- 4
-
-# Perform k-means clustering
-set.seed(123)
-kmeans_result <- kmeans(numeric_data, centers = best_num_clusters, nstart = 25)
-
-# Evaluate cluster stability using the Jaccard similarity coefficient
-cluster_stability <- clusterboot(numeric_data, clustermethod = kmeansCBI, k = best_num_clusters, B = 100)
-
-# Check stability scores
-stability_scores <- cluster_stability$bootmean
-stable_clusters <- which(stability_scores > 0.8)
-
-# Print results
-print(paste("Number of clusters:", best_num_clusters))
-print("Stability scores:")
-print(stability_scores)
-print("Stable clusters (stability score > 0.85):")
-print(stable_clusters)
-
-# Identify feature variables based on enrichment
-for (i in 1:best_num_clusters) {
-  cluster_data <- numeric_data[kmeans_result$cluster == i, ]
-  for (col in colnames(cluster_data)) {
-    if (is.numeric(cluster_data[[col]])) {
-      wilcox_test <- wilcox.test(cluster_data[[col]], numeric_data[[col]])
-      cliff_delta_result <- cliff.delta(cluster_data[[col]], numeric_data[[col]])
-      effect_size <- cliff_delta_result$estimate
-      if (wilcox_test$p.value < 0.05 && abs(effect_size) > 0) {
-        print(paste("Cluster", i, "enriched variable:", col, "p-value:", wilcox_test$p.value, "Cliff's Delta effect size:", effect_size))
-      }
-    }
-  }
+# Exploratory profiles only. Traits were used to define the clusters.
+profiles <- do.call(rbind, lapply(mc, function(g) {
+  do.call(rbind, lapply(colnames(X), function(nm) {
+    a <- X[grp == g, nm]
+    b <- X[grp != g, nm]
+    w <- wilcox.test(a, b, exact = FALSE)
+    data.frame(cluster = g, trait = nm, mean_in = mean(a), mean_out = mean(b),
+               cliffs_delta = 2 * unname(w$statistic) / (length(a)*length(b)) - 1,
+               p = w$p.value)
+  }))
+}))
+profiles$q_BH <- p.adjust(profiles$p, "BH")
+save_table(profiles, "Figure_3c_exploratory_profiles.csv")
+annot <- data.frame(Sex = meta$Sex, traits, Cluster_data = unname(grp[rownames(meta)]),
+                    row.names = rownames(meta), check.names = FALSE)
+if (file.exists(follow_file)) {
+  follow <- read.delim(follow_file, check.names = FALSE, colClasses = "character")
+  require_fields(follow, c("SampleID","Gly.Cat.48"))
+  stopifnot(!anyDuplicated(follow$SampleID))
+  annot$Gly.Cat.48m <- follow$Gly.Cat.48[match(rownames(annot), follow$SampleID)]
 }
-
-
-numeric_data$'Cluster_data' <- kmeans_result$cluster[rownames(numeric_data)]
-data$'Cluster_data' <- kmeans_result$cluster[rownames(data)]
-
-numeric_data <- numeric_data %>%
-  mutate(Cluster_data = case_when(
-    Cluster_data == 1 ~ 2,
-    Cluster_data == 2 ~ 4,
-    Cluster_data == 3 ~ 1,
-    Cluster_data == 4 ~ 3,
-    TRUE ~ Cluster_data
-  ))
-
-
-data <- data %>%
-  mutate(Cluster_data = case_when(
-    Cluster_data == 1 ~ 2,
-    Cluster_data == 2 ~ 4,
-    Cluster_data == 3 ~ 1,
-    Cluster_data == 4 ~ 3,
-    TRUE ~ Cluster_data
-  ))
-
-
-# meta_fl$'bsl_gene_richness' <- meta_bsl[rownames(meta_fl), 'Gene_richness']
-
-
-
-
-
-numeric_data <- numeric_data %>% mutate(Cluster_data = paste0('MC_', Cluster_data))
-data <- data %>% mutate(Cluster_data = paste0('MC_', Cluster_data))
-
-saveRDS(data, '../DIRECT_reanalysis/IMI_DIRECT_reanalysis_Jun_25_2025/Outputs/Meta_w_clustering.Rdata')
-
-
-bsl_48m <- read.csv('Meta_data/WP2.1_775-48m_ClinVar_M.csv', sep = '\t', check.names = F)
-rownames(bsl_48m) <- bsl_48m$SampleID
-data$'Gly.Cat.48m' <- bsl_48m[rownames(data), 'Gly.Cat.48']
-
-data$'rownames' <- rownames(data)
-
-saveRDS(data, file = 'Meta_data/Unsupervise_clustering_baseline_775.Rdata')
-# data <- readRDS('Meta_data/Unsupervise_clustering_baseline_775.Rdata')
-
-
-library(ggplot2)
-library(reshape2)
-library(circlize)
-library(ComplexHeatmap)
-
-# Assuming the dataframe is saved as 'df' in R
-# Convert the data frame to a matrix, excluding the 'Cluster_data' column for the heatmap
-numeric_data <- numeric_data %>% arrange(Cluster_data)
-df_matrix <- as.matrix(t(numeric_data[1:37]))
-colnames(df_matrix) <- rownames(data)
-df_matrix<- apply(df_matrix, 2, as.numeric)
-rownames(df_matrix) <- colnames(numeric_data)[1:37]
-
-# Create row annotations for Cluster_data
-annotation <- data.frame(Cluster = factor(numeric_data$Cluster_data))
-rownames(annotation) <- colnames(df_matrix)
-
-# Create a color mapping for the clusters
-# cluster_colors <- structure(c("#99c48a", "#87adce", "#f4b583", "#e3867f"), names = levels(annotation$Cluster))
-cluster_colors <- structure(c("#99c48a", '#769bc5', "#f4b583", '#d8746a'), names = levels(annotation$Cluster))
-# Create the top annotation object without showing the annotation name
-top_annotation <- HeatmapAnnotation(
-  df = annotation,
-  col = list(Cluster = cluster_colors),
-  show_annotation_name = FALSE,
-  show_legend = FALSE
-)
-
-
-
-annotation_colors <- list(
-  Cluster = c("MC_1" = "#99c48a", "MC_2" = "#769bc5", "MC_3" = "#f4b583", "MC_4" = "#d8746a")
-)
-
-# Generate the heatmap
-col_fun <- colorRamp2(c(-2, 0, 2), c("#08699c", "white", "#c30a2f"))
-
-heatmap_legend_param <- list(
-  title_gp = gpar(fontsize = 12),  # Increase the font size of the title
-  labels_gp = gpar(fontsize = 12),
-  legend_height = unit(4, "cm"),
-  title_position = 'topcenter'# Increase the font size of the labels
-)
-
-# df_matrix_scaled <- t(apply(df_matrix, 1, scale))
-heatmap <- Heatmap(df_matrix,
-                   name = "Scaled\n value",
-                   col = col_fun,
-                   show_column_names = FALSE,
-                   # clustering_distance_rows = "kendall",
-                   cluster_columns = FALSE,  # Disable automatic column clustering
-                   cluster_rows = T,
-                   show_row_dend = F,
-                   top_annotation = top_annotation,
-                   column_split = annotation$Cluster,
-                   heatmap_legend_param = heatmap_legend_param)  # Apply the legend parameters
-draw(heatmap, heatmap_legend_side = "right",  merge_legends = F)
-
-pdf('/Users/fjw536/Library/CloudStorage/OneDrive-UniversityofCopenhagen/Desktop/DIRECT/DIRECT_reanalysis/IMI_DIRECT_reanalysis_Jun_25_2025/IMI_DIRECT_Figures/Outputs/Metabolic_cluster_heatmap.pdf', width = 7, height = 7)
-print(heatmap)
-dev.off()
-
-# Figure 3d
-#####################################################################################
-##  High-risk metabolic clusters (MC_3 + MC_4) vs low-risk clusters (MC_1 + MC_2)  ##
-##              overall and stratified by gene richness (low vs high).             ##
-#####################################################################################
-
-library(dplyr)
-library(broom)
-library(ggplot2)
-
-df <- df %>%
-  mutate(
-    Cluster_highrisk = factor(
-      Cluster_highrisk,
-      levels = c("MC_1_2", "MC_3_4")  # MC_1_2 is reference
-    ),
-    Gene_richness_binary = factor(
-      Gene_richness_binary,
-      levels = c("Low gene richness", "High gene richness")
-    ),
-    Sex = factor(Sex)
-  )
-
-
-extract_or_cluster <- function(model, group_label) {
-  tidy(model) %>%
-    filter(term == "Cluster_highriskMC_3_4") %>%
-    mutate(
-      OR = exp(estimate),
-      CI_low = exp(estimate - 1.96 * std.error),
-      CI_high = exp(estimate + 1.96 * std.error),
-      group = group_label
-    ) %>%
-    dplyr::select(group, OR, CI_low, CI_high, p.value)
+saveRDS(annot, file.path(out, "Meta_w_clustering.Rdata"))
+ids <- names(grp)[order(grp)]
+mat <- t(X[ids, , drop = FALSE])
+split_mc <- factor(grp[colnames(mat)], levels = mc)
+colors <- setNames(c("#99c48a","#769bc5","#f4b583","#d8746a"), mc)
+draw_heatmap <- function() {
+  pdf(file.path(out, "Metabolic_cluster_heatmap.pdf"), width = 9, height = 8)
+  on.exit(dev.off(), add = TRUE)
+  top <- ComplexHeatmap::HeatmapAnnotation(Cluster = split_mc, col = list(Cluster = colors),
+                                          show_annotation_name = FALSE, show_legend = FALSE)
+  ht <- ComplexHeatmap::Heatmap(mat, name = "Z-score",
+    col = circlize::colorRamp2(c(-2,0,2), c("#08699c","white","#c30a2f")),
+    cluster_columns = FALSE, cluster_column_slices = FALSE, show_column_names = FALSE,
+    cluster_rows = TRUE, show_row_dend = FALSE, top_annotation = top,
+    row_names_max_width = grid::unit(10,"cm"), column_split = split_mc)
+  ComplexHeatmap::draw(ht)
 }
+draw_heatmap()
 
-
-model_all <- glm(
-  T2D_48m ~ Cluster_highrisk + bsl_age + Sex + bsl_centerID,
-  data = df,
-  family = binomial
-)
-
-or_all <- extract_or_cluster(
-  model_all,
-  group_label = "Overall cohort"
-)
-
-
-df_low <- df %>% filter(Gene_richness_binary == "Low gene richness")
-
-model_low <- glm(
-  T2D_48m ~ Cluster_highrisk + bsl_age + Sex + bsl_centerID,
-  data = df_low,
-  family = binomial
-)
-
-or_low <- extract_or_cluster(
-  model_low,
-  group_label = "Low gene richness"
-)
-
-
-df_high <- df %>% filter(Gene_richness_binary == "High gene richness")
-
-model_high <- glm(
-  T2D_48m ~ Cluster_highrisk + bsl_age + Sex + bsl_centerID,
-  data = df_high,
-  family = binomial
-)
-
-or_high <- extract_or_cluster(
-  model_high,
-  group_label = "High gene richness"
-)
-
-
-or_summary <- bind_rows(or_all, or_low, or_high)
-
-or_summary
-
-
-plot_df <- or_summary %>%
-  mutate(
-    group = factor(
-      group,
-      levels = rev(c("Overall cohort", "Low gene richness", "High gene richness"))
-    ),
-    label_or = sprintf("%.2f (%.2f–%.2f)", OR, CI_low, CI_high),
-    label_p = ifelse(
-      p.value < 0.001,
-      "p < 0.001",
-      paste0("p = ", formatC(p.value, format = "f", digits = 3))
-    )
-  )
-
-
-plot_OR_strat_gene_richness <- ggplot(plot_df, aes(y = group, x = OR)) +
-  
-  # Reference line
-  geom_vline(xintercept = 1, linetype = "dashed", color = "grey50") +
-  
-  # CI bars
-  geom_errorbarh(
-    aes(xmin = CI_low, xmax = CI_high),
-    height = 0.22,
-    size = 0.9,
-    color = "black"
-  ) +
-  
-  # Point estimates
-  geom_point(
-    size = 4,
-    shape = 21,
-    fill = "#D73027",
-    color = "black"
-  ) +
-  
-  # OR (CI) text
-  geom_text(
-    aes(label = label_or),
-    x = max(plot_df$CI_high) * 1.15,
-    hjust = 0,
-    size = 4
-  ) +
-  
-  # p-value text
-  geom_text(
-    aes(label = label_p),
-    x = max(plot_df$CI_high) * 1.7,
-    hjust = 0,
-    size = 4
-  ) +
-  
-  # Log scale for ORs (ORs themselves unchanged)
-  scale_x_log10(
-    breaks = c(0.5, 1, 2, 5, 10),
-    limits = c(
-      min(plot_df$CI_low) * 0.8,
-      max(plot_df$CI_high) * 2
-    )
-  ) +
-  
-  coord_cartesian(clip = "off") +
-  
-  labs(
-    x = "Odds ratio for incident type 2 diabetes (MC_3–4 vs MC_1–2)",
-    y = NULL
-    # title = "High-risk metabolic clusters and incident type 2 diabetes",
-    # subtitle = "Overall and stratified by microbial gene richness"
-  ) +
-  
-  theme_linedraw(base_size = 13) +
-  theme(
-    panel.grid.major.y = element_blank(),
-    panel.grid.minor = element_blank(),
-    axis.text.y = element_text(size = 13, color = "black"),
-    plot.title = element_text(face = "bold"),
-    plot.margin = margin(10, 120, 10, 10)
-  )
-
-pdf('Outputs/Plot_OR_strat_gene_richness_binary.pdf', height = 3, width = 5)
-print(plot_OR_strat_gene_richness)
-dev.off()
+# Figure 3d. Retain supplied risk assignments and richness cutoffs.
+# Compare labels when the two inputs use the same ID system.
+groups <- c("Low gene richness","High gene richness")
+risk$Gene_richness_binary <- check_levels(risk$Gene_richness_binary, groups)
+risk$Cluster_highrisk <- check_levels(risk$Cluster_highrisk, c("MC_1_2","MC_3_4"))
+linked <- grp[rownames(risk)]
+derived <- ifelse(is.na(linked), NA_character_,
+                  ifelse(linked %in% mc[3:4], "MC_3_4", "MC_1_2"))
+agree <- derived == as.character(risk$Cluster_highrisk)
+save_table(data.frame(ID = rownames(risk), supplied = risk$Cluster_highrisk,
+                      derived, agree), "Figure_3cd_cluster_check.csv")
+if (anyNA(agree) || any(!agree, na.rm = TRUE))
+  warning("Some assignments differ or cannot be linked. Panel d uses the supplied groups. Review Figure_3cd_cluster_check.csv.")
+risk$high <- as.integer(risk$Cluster_highrisk == "MC_3_4")
+strata <- list("Overall cohort" = risk)
+for (g in groups) strata[[g]] <- risk[which(risk$Gene_richness_binary == g), , drop = FALSE]
+or_summary <- do.call(rbind, lapply(names(strata), function(g)
+  fit_or(strata[[g]], T2D_48m ~ high + bsl_age + Sex + bsl_centerID, "high", g)))
+save_table(or_summary, "Figure_3d_OR.csv")
+forest(or_summary, "Plot_OR_strat_gene_richness_binary.pdf",
+       "Odds ratio for incident T2D (MC_3 and MC_4 vs MC_1 and MC_2)", "#D73027")
+writeLines(capture.output(sessionInfo()), file.path(out, "sessionInfo.txt"))
