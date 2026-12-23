@@ -15,7 +15,9 @@ The analyses combine stool metagenomics, plasma metabolomics and clinical measur
 | IMI-DIRECT with paired stool samples | 452 | How do changes in the gut microbiome relate to changes in metabolic traits over 48 months? |
 | FINRISK | 5,524 | Does the association between baseline gene family richness and incident T2D replicate over 16 years in an independent population? |
 
-The two follow-up groups are subsets of the IMI-DIRECT cohort. FINRISK provides independent replication of the richness–T2D association. The prediction models are evaluated internally using held-out IMI-DIRECT participants.
+Of the 775 IMI-DIRECT participants with baseline metagenomic data, 637 had adjudicated glycemic outcomes at the four-year follow-up, and 452 provided paired fecal samples at baseline and follow-up. 
+
+The prospective association between microbial gene family richness and incident T2D was independently replicated in FINRISK. Predictive model performance was assessed using repeated internal train–test splits within IMI-DIRECT.
 
 ## Guide to the code
 
