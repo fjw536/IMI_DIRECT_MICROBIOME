@@ -1,848 +1,308 @@
-# Fiugre 2 Gut microbial gene family richness as a marker of adverse metabolic health in prediabetic individuals
+############################################################
+## Figure 2 | Gut microbial gene family richness and metabolic
+## health in IMI-DIRECT participants with prediabetes (n = 775)
+##
+## a-d: Cross-sectional MaAsLin3 abundance models
+##   Outcome ~ Gene_richness + Sex + Age + CenterID + Cell_count
+##   Clinical outcomes: log transformation, no normalization
+##   Microbial profiles: >10% detected, then MaAsLin3 CLR
+##   Abundance results: individual BH q <= 0.10
+############################################################
 
 library(dplyr)
-meta_0m_775 <- readRDS('Inputs/Meta_data_0m_775.rdata')
-meta_0m_775$CenterID <- as.factor(meta_0m_775$CenterID)
-meta_0m_775$Sex <- as.factor(meta_0m_775$Sex)
-
-metabolic_variable <- meta_0m_775[, c(10:30, 34:49)]
-
-
-# Associate gene family richness to metabolic variables
+library(tidyr)
+library(ggplot2)
+library(patchwork)
 library(maaslin3)
-gene_richness_metabolic_variables_fit_out <- maaslin3(input_data = metabolic_variable,
-                    input_metadata = meta_0m_775,
-                    output = 'Outputs/ms3_gene_richness_metabolic_variables_0m_775',
-                    formula = '~ Gene_richness + Sex + Age + CenterID + Cell_count',
-                    normalization = 'NONE',
-                    transform = 'LOG',
-                    min_prevalence = 0.1,
-                    augment = TRUE,
-                    standardize = TRUE,
-                    max_significance = 0.1,
-                    median_comparison_abundance = FALSE,
-                    median_comparison_prevalence = FALSE,
-                    warn_prevalence = FALSE,
-                    plot_associations = FALSE,
-                    plot_summary_plot = FALSE,
-                    # max_pngs = 250,
-                    cores = 1)
+set.seed(2025)
 
-gene_richness_metabolic_variable_sig <- gene_richness_metabolic_variables_fit_out$fit_data_abundance$results %>% filter(metadata == 'Gene_richness' & qval_individual <= 0.1)
+inputs <- "Inputs"
+gene_dir <- "../Gene_richess_stratification_analysis"
+outdir <- "Outputs/Figure_2"
+run_gene_analysis <- TRUE
+dir.create(outdir, recursive = TRUE, showWarnings = FALSE)
+prev <- 0.10
+q_cutoff <- 0.10
+model_formula <- "~ Gene_richness + Sex + Age + CenterID + Cell_count"
+cols <- c(Positive = "#B31B21", Negative = "#2468A2")
+theme_set(theme_classic(base_size = 11))
 
-# sig_metabolic_variable_annotation <- c('Waist (cm)',
-#                                        'Fasting plasma triglycerides (mg/dL)',
-#                                        'High sensitivity C-reactive protein (ng/mL)',
-#                                        'Mean OGTT plasma glucose (mmol/L)',
-#                                        'Body mass index (kg/m2)',
-#                                        'Matsuda index',
-#                                        'Total abdominal adipose tissue (cm²)',
-#                                        'Mean OGTT plasma insulin (pmol/L)',
-#                                        'Waist-hip ratio',
-#                                        'Intra-abdominal adipose tissue (cm²)',
-#                                        'Fasting plasma HDL (mg/dL)',
-#                                        'Liver fat percentage (%)',
-#                                        'Total insulin secretion (pmol/L)',
-#                                        'Fasting plasma alanine aminotransferase (U/L)',
-#                                        'Basal insulin secretion (pmol/min/m2)')
-
-library(dplyr)
-
-plot_df <- gene_richness_metabolic_variable_sig %>%
-  mutate(
-    log10_q = -log10(qval_individual)
-  ) %>%
-  arrange(desc(coef)) %>%
-  mutate(
-    feature = factor(feature, levels = feature)
-  )
-
-
-library(ggplot2)
-library(egg)
-library(ggsci)
-plot_lollipop_generich <-
-  ggplot(plot_df, aes(x = coef, y = feature, color = log10_q)) +
-  geom_segment(
-    aes(x = 0, xend = coef, y = feature, yend = feature),
-    linewidth = 0.9
-  ) +
-  geom_point(size = 2, shape = 21, fill = 'white', stroke =1) +
-  scale_color_gradient(
-    low = "#FDECEC",   # very light blue
-    high = "#B31B21",  # deep blue
-    name = expression(-log[10](qvalue))
-  ) +
-  labs(
-    x = "Regression coefficient",
-    y = NULL
-  ) +
-  geom_vline(
-    xintercept = 0,
-    linetype = "dashed",
-    linewidth = 0.6,
-    color = "black"
-  ) +
-  theme_article(base_size = 12) +
-  theme(axis.text = element_text(color = 'black'))
-
-plot_lollipop_generich
-
-pdf('Outputs/Metabolic_variables_generichness_association.pdf', width = 6, height = 6)
-print(plot_lollipop_generich)
-dev.off()
-
-
-# Associate gene family richness to gut microbiome
-
-bac_0m_775 <- readRDS('Inputs/bac_0m_775.rdata')
-path_0m_775 <- readRDS('Inputs/path_0m_775.rdata')
-subspecies_0m_775 <- readRDS('Inputs/subspecies_data_0m_775.rdata')
-vir_0m_775 <- readRDS('Inputs/vir_0m_775.rdata')
-
-# Core PCoA plotting function
-library(vegan)
-library(ggplot2)
-library(dplyr)
-
-plot_pcoa_microbiome <- function(
-  feature_mat,
-  meta_df,
-  richness_col = "Gene_richness",
-  distance = "bray",
-  title = NULL
-) {
-  
-  # Ensure matching samples
-  common_ids <- intersect(rownames(feature_mat), rownames(meta_df))
-  
-  feature_mat <- feature_mat[common_ids, , drop = FALSE]
-  meta_df <- meta_df[common_ids, , drop = FALSE]
-  
-  # Bray–Curtis distance
-  dist_mat <- vegdist(feature_mat, method = distance)
-  
-  # PCoA
-  pcoa_res <- cmdscale(dist_mat, k = 2, eig = TRUE)
-  
-  pcoa_df <- data.frame(
-    SampleID = rownames(pcoa_res$points),
-    PC1 = pcoa_res$points[, 1],
-    PC2 = pcoa_res$points[, 2],
-    Gene_richness = meta_df[[richness_col]]
-  )
-  
-  # Variance explained
-  var_exp <- round(100 * pcoa_res$eig / sum(pcoa_res$eig), 1)
-  
-  ggplot(pcoa_df, aes(x = PC1, y = PC2, color = Gene_richness)) +
-    geom_point(size = 2.8, alpha = 0.5) +
-    scale_color_viridis_c(
-      option = "D",
-      name = "Gene richness"
-    ) +
-    labs(
-      title = title,
-      x = paste0("PCoA1 (", var_exp[1], "%)"),
-      y = paste0("PCoA2 (", var_exp[2], "%)")
-    ) +
-    theme_article(base_size = 12)
+save_plot <- function(p, name, w, h) {
+  ggsave(file.path(outdir, paste0(name, ".pdf")), plot = p,
+         width = w, height = h, device = "pdf", useDingbats = FALSE)
 }
+save_tab <- function(x, name) {
+  write.table(x, file.path(outdir, paste0(name, ".tsv")),
+              sep = "\t", row.names = FALSE, quote = FALSE)
+}
+read_input <- function(name) readRDS(file.path(inputs, paste0(name, ".rdata")))
+check_ids <- function(x) {
+  ids <- rownames(x)
+  if (is.null(ids) || anyNA(ids) || any(!nzchar(ids)) || anyDuplicated(ids))
+    stop("Expected unique, nonempty sample IDs in row names.")
+}
+meta_0m_775 <- as.data.frame(read_input("Meta_data_0m_775"))
+check_ids(meta_0m_775)
+stopifnot(ncol(meta_0m_775) >= 49L,
+          all(all.vars(as.formula(model_formula)) %in% names(meta_0m_775)))
+meta_0m_775$CenterID <- factor(meta_0m_775$CenterID)
+meta_0m_775$Sex <- factor(meta_0m_775$Sex)
+metabolic_variable <- meta_0m_775[, c(10:30, 34:49), drop = FALSE]
+if (!all(vapply(metabolic_variable, is.numeric, logical(1))))
+  stop("Check metadata columns 10:30 and 34:49. Clinical outcomes must be numeric.")
 
-# Apply the function to each dataset
-
-pcoa_bac <- plot_pcoa_microbiome(
-  feature_mat = bac_0m_775,
-  meta_df = meta_0m_775,
-  title = "Bacteriome (baseline)"
-)
-
-pcoa_vir <- plot_pcoa_microbiome(
-  feature_mat = vir_0m_775,
-  meta_df = meta_0m_775,
-  title = "Virome (baseline)"
-)
-
-pcoa_sub <- plot_pcoa_microbiome(
-  feature_mat = subspecies_0m_775,
-  meta_df = meta_0m_775,
-  title = "Bacterial subspecies (baseline)"
-)
-
-
-pcoa_path <- plot_pcoa_microbiome(
-  feature_mat = path_0m_775,
-  meta_df = meta_0m_775,
-  title = "Microbial pathways (baseline)"
-)
-
-pcoa_generichness_all_microbial_features <- ggarrange(pcoa_bac, pcoa_sub, pcoa_path, pcoa_vir, nrow = 2)
-
-pdf('Outputs/Plot_pcoa_generichness_all_microbial_features.pdf', width = 9, height = 6)
-print(pcoa_generichness_all_microbial_features)
-dev.off()
-
-
-library(maaslin3)
-library(dplyr)
-library(ggplot2)
-library(egg)
-
-run_maaslin3_volcano_lollipop <- function(
-  feature_mat,
-  meta_df,
-  output_dir,
-  dataset_name,
-  q_cutoff = 0.1,
-  top_n = 20
-) {
-
-  ## -----------------------------
-  ## Align samples
-  ## -----------------------------
-  common_ids <- intersect(rownames(feature_mat), rownames(meta_df))
-  feature_mat <- feature_mat[common_ids, , drop = FALSE]
-  meta_df <- meta_df[common_ids, , drop = FALSE]
-
-  ## -----------------------------
-  ## Run MaAsLin3
-  ## -----------------------------
-  fit_out <- maaslin3(
-    input_data  = feature_mat,
-    input_metadata = meta_df,
-    output = file.path(output_dir, paste0("ms3_gene_richness_", dataset_name)),
-    formula = "~ Gene_richness + Sex + Age + CenterID + Cell_count",
-    normalization = "TSS",
-    transform = "LOG",
-    min_prevalence = 0.1,
-    augment = TRUE,
-    standardize = TRUE,
+# Use the same covariates in both analyses. Apply CLR only to microbial data.
+fit_model <- function(x, meta, label, microbial) {
+  stopifnot(identical(rownames(x), rownames(meta)))
+  fit <- maaslin3(
+    input_data = as.data.frame(x, optional = TRUE),
+    input_metadata = meta,
+    output = file.path(outdir, paste0("ms3_", label)),
+    formula = model_formula,
+    normalization = if (microbial) "CLR" else "NONE",
+    transform = if (microbial) "NONE" else "LOG",
+    min_abundance = if (microbial) -Inf else 0,
+    min_prevalence = if (microbial) 0 else prev,
+    augment = TRUE, standardize = TRUE, correction = "BH",
     max_significance = q_cutoff,
     median_comparison_abundance = FALSE,
     median_comparison_prevalence = FALSE,
-    plot_summary_plot = FALSE,
-    plot_associations = FALSE,
-    warn_prevalence = FALSE,
+    warn_prevalence = FALSE, plot_summary_plot = FALSE,
+    plot_associations = FALSE, cores = 1
+  )
+  tab <- fit$fit_data_abundance$results %>%
+    filter(metadata == "Gene_richness") %>%
+    mutate(sig = !is.na(qval_individual) & qval_individual <= q_cutoff,
+           direction = if_else(coef >= 0, "Positive", "Negative"),
+           log10_q = -log10(pmax(qval_individual, .Machine$double.xmin)))
+  if (!nrow(tab)) stop("No Gene_richness results for ", label)
+  save_tab(tab, paste0(label, "_associations"))
+  list(fit = fit, results = tab)
+}
+
+# Panel a (similar for panel b)
+clinical <- fit_model(metabolic_variable, meta_0m_775, "Metabolic", FALSE)
+gene_richness_metabolic_variables_fit_out <- clinical$fit
+gene_richness_metabolic_variable_sig <- filter(clinical$results, sig)
+empty_panel <- function(label) {
+  ggplot() + annotate("text", x = 0, y = 0, label = "No significant features") +
+    labs(title = label) + theme_void()
+}
+plot_lollipop_generich <- if (nrow(gene_richness_metabolic_variable_sig)) {
+  ggplot(gene_richness_metabolic_variable_sig,
+         aes(coef, reorder(feature, coef), colour = log10_q)) +
+    geom_vline(xintercept = 0, linetype = 2) +
+    geom_segment(aes(xend = 0, yend = reorder(feature, coef)), linewidth = 0.8) +
+    geom_point(shape = 21, fill = "white", size = 2) +
+    scale_colour_gradient(low = "#DC9898", high = "#940E18",
+                          name = expression(-log[10](q))) +
+    labs(title = "Metabolic phenotypes", x = "Regression coefficient", y = NULL) +
+    theme(legend.position = "bottom")
+} else empty_panel("Metabolic phenotypes")
+save_plot(plot_lollipop_generich, "Metabolic_variables_generichness_association", 8, 7)
+
+
+
+############################################################################
+## Figure 2c: Species-specific gene family richness and metabolic phenotypes
+##
+## Cross-sectional analysis of IMI-DIRECT participants with
+## prediabetes at baseline (n = 775)
+##
+## Input:
+##   meta_0m_775: baseline clinical and metabolic metadata
+##   final_results_df: species-specific gene family richness
+##     matrix (samples x bacterial species)
+##
+## Association analysis:
+##   Separate multivariable regression models for each
+##   bacterial species using MaAsLin3
+##
+## Transformation:
+##   Log2 transformation of metabolic phenotypes
+##   Standardization of continuous predictors
+##
+## Model:
+##   Log-transformed metabolic phenotype ~
+##     Species-specific gene family richness +
+##     Sex + Age + CenterID + Cell_count
+##
+## Multiple testing correction:
+##   Benjamini-Hochberg correction within each MaAsLin3 fit
+##
+## Visualization:
+##   Hierarchically clustered heatmap of regression coefficients
+##   Retain species and phenotypes with at least one
+##   significant association
+##
+## Significance annotation:
+##     +    q < 0.10
+##     ++   q < 0.01
+##     +++  q < 0.001
+############################################################################
+
+library(maaslin3)
+library(ComplexHeatmap)
+library(circlize)
+library(grid)
+
+if (!exists("meta_0m_775")) {
+  meta_0m_775 <- readRDS("Inputs/Meta_data_0m_775.rdata")
+}
+if (!exists("final_results_df")) {
+  final_results_df <- readRDS("Inputs/per_species_genefam_richness.rdata")
+}
+
+# FALSE tests coefficients against zero for clinical outcomes.
+# TRUE reproduces the MaAsLin3 default median comparison.
+compare_to_median <- FALSE
+trait_cols <- c(10:30, 34:49)
+covars <- c("Sex", "Age", "CenterID", "Cell_count")
+out <- file.path("Outputs", "Per_species_richness",
+                 if (compare_to_median) "median_null" else "zero_null")
+dir.create(out, recursive = TRUE, showWarnings = FALSE)
+set.seed(2026)
+
+# 1. Match samples and check column types
+check_table <- function(x, label) {
+  ids <- rownames(x)
+  nm <- colnames(x)
+  if (is.null(ids) || !length(ids) || anyNA(ids) || anyDuplicated(ids) ||
+      any(!nzchar(ids)) || (is.data.frame(x) && .row_names_info(x, 1L) < 0L))
+    stop(label, " must have explicit, unique sample IDs in row names.")
+  if (is.null(nm) || !length(nm) || anyNA(nm) || anyDuplicated(nm) || any(!nzchar(nm)))
+    stop(label, " must have unique, nonempty column names.")
+}
+check_table(meta_0m_775, "Metadata")
+check_table(final_results_df, "Richness")
+meta <- as.data.frame(meta_0m_775, optional = TRUE)
+rich <- as.data.frame(final_results_df, optional = TRUE)
+stopifnot(all(covars %in% names(meta)), max(trait_cols) <= ncol(meta))
+ids <- intersect(rownames(meta), rownames(rich))
+if (!length(ids)) stop("No sample IDs match.")
+if (length(ids) != nrow(meta) || length(ids) != nrow(rich))
+  warning("Using ", length(ids), " shared samples from ", nrow(meta),
+          " metadata rows and ", nrow(rich), " richness rows.")
+meta <- meta[ids, , drop = FALSE]
+rich <- rich[ids, , drop = FALSE]
+meta$Sex <- factor(meta$Sex)
+meta$CenterID <- factor(meta$CenterID)
+traits <- meta[, trait_cols, drop = FALSE]
+trait_names <- names(traits)
+species <- names(rich)
+stopifnot(identical(rownames(meta), rownames(rich)),
+          !any(trait_names %in% covars))
+check_numeric <- function(x) {
+  ok <- vapply(x, function(z) is.numeric(z) && !any(is.infinite(z)), logical(1))
+  if (!all(ok)) stop("Check numeric values in ", paste(names(x)[!ok], collapse = ", "))
+}
+check_numeric(traits)
+check_numeric(rich)
+check_numeric(meta[c("Age", "Cell_count")])
+if (any(as.matrix(rich) < 0, na.rm = TRUE)) stop("Richness cannot be negative.")
+if (any(as.matrix(traits) < 0, na.rm = TRUE))
+  stop("Negative clinical values found. Check the selected traits before log transformation.")
+
+# Stable IDs preserve labels containing spaces, units or punctuation.
+trait_id <- sprintf("Trait%03d", seq_along(traits))
+names(traits) <- trait_id
+write.csv(data.frame(trait_id, phenotype = trait_names),
+          file.path(out, "phenotype_key.csv"), row.names = FALSE)
+message(length(ids), " matched samples, ", length(trait_id), " traits, ",
+        length(species), " species.")
+
+# 2. Fit one model per species. Never infer row identity from result order.
+empty <- matrix(NA_real_, length(trait_id), length(species),
+                dimnames = list(trait_names, species))
+massline_effect_matrix <- massline_qval_matrix <- empty
+run_log <- data.frame(folder = sprintf("species_%03d", seq_along(species)),
+                      species = species, n_complete_predictors = 0L,
+                      n_estimated = 0L, status = "pending")
+for (i in seq_along(species)) {
+  message(i, "/", length(species), "  ", species[i])
+  md <- meta[, covars, drop = FALSE]
+  md$SpeciesRichness <- rich[[i]]
+  keep <- complete.cases(md)
+  md <- droplevels(md[keep, , drop = FALSE])
+  run_log$n_complete_predictors[i] <- nrow(md)
+  if (length(unique(md$SpeciesRichness)) < 2L) {
+    run_log$status[i] <- "Insufficient variation in richness"
+    next
+  }
+  y <- traits[keep, , drop = FALSE]
+  stopifnot(identical(rownames(y), rownames(md)))
+  fit <- maaslin3(
+    input_data = y,
+    input_metadata = md,
+    output = file.path(out, run_log$folder[i]),
+    formula = "~ SpeciesRichness + Sex + Age + CenterID + Cell_count",
+    normalization = "NONE", transform = "LOG",
+    min_prevalence = 0.1, min_abundance = 0.0001,
+    standardize = TRUE, correction = "BH",
+    median_comparison_abundance = compare_to_median,
+    median_comparison_prevalence = FALSE,
+    max_significance = 0.10,
+    plot_summary_plot = FALSE, plot_associations = FALSE,
     cores = 1
   )
-
-  ## -----------------------------
-  ## Extract Gene_richness results
-  ## -----------------------------
-  res_df <- fit_out$fit_data_abundance$results %>%
-    filter(metadata == "Gene_richness") %>%
-    mutate(
-      log10_q = -log10(qval_individual),
-      sig = qval_individual <= q_cutoff,
-      direction = case_when(
-        coef > 0 ~ "Positive",
-        coef < 0 ~ "Negative",
-        TRUE ~ "NS"
-      )
-    )
-
-  ## Graceful exit if nothing significant
-  if (sum(res_df$sig, na.rm = TRUE) == 0) {
-    message(paste("No significant features for", dataset_name))
-    return(NULL)
-  }
-
-  ## Counts for volcano annotation
-  n_pos <- sum(res_df$sig & res_df$coef > 0)
-  n_neg <- sum(res_df$sig & res_df$coef < 0)
-
-  ## -----------------------------
-  ## Volcano plot
-  ## -----------------------------
-  p_volcano <- ggplot(res_df, aes(x = coef, y = log10_q)) +
-    geom_point(
-      aes(color = direction, alpha = sig),
-      size = 2
-    ) +
-    scale_color_manual(
-      values = c(
-        "Positive" = "#D62728",
-        "Negative" = "#1F77B4",
-        "NS"       = "grey70"
-      )
-    ) +
-    scale_alpha_manual(
-      values = c("TRUE" = 1, "FALSE" = 0.1),
-      guide = "none"
-    ) +
-    geom_hline(
-      yintercept = -log10(q_cutoff),
-      linetype = "dashed",
-      linewidth = 0.6
-    ) +
-    geom_vline(
-      xintercept = 0,
-      linetype = "dashed",
-      linewidth = 0.6
-    ) +
-    annotate(
-      "text",
-      x = Inf,
-      y = Inf,
-      label = paste0(
-        "Total: ", n_pos + n_neg, "\n",
-        "Positive: ", n_pos, "\n",
-        "Negative: ", n_neg
-      ),
-      hjust = 1.05,
-      vjust = 1.2,
-      size = 4
-    ) +
-    labs(
-      title = dataset_name,
-      x = "Regression coefficient",
-      y = expression(-log[10](FDR)),
-      color = "Effect direction"
-    ) +
-    theme_article(base_size = 12)
-
-  ## -----------------------------
-  ## Select top features
-  ## -----------------------------
-  top_df <- res_df %>%
-    filter(sig) %>%
-    arrange(desc(coef)) %>%
-    slice_head(n = top_n) %>%
-    bind_rows(
-      res_df %>%
-        filter(sig) %>%
-        arrange(coef) %>%
-        slice_head(n = top_n)
-    ) %>%
-    distinct(feature, .keep_all = TRUE) %>%
-    arrange(coef) %>%
-    mutate(feature = factor(feature, levels = feature))
-
-  ## -----------------------------
-  ## Lollipop plot
-  ## -----------------------------
-  p_lollipop <- ggplot(top_df, aes(x = coef, y = feature, color = direction)) +
-    geom_segment(
-      aes(x = 0, xend = coef, y = feature, yend = feature),
-      linewidth = 0.9
-    ) +
-    geom_point(
-      size = 2.5,
-      shape = 21,
-      fill = "white",
-      stroke = 1
-    ) +
-    scale_color_manual(
-      values = c(
-        "Positive" = "#D62728",
-        "Negative" = "#1F77B4"
-      )
-    ) +
-    geom_vline(
-      xintercept = 0,
-      linetype = "dashed",
-      linewidth = 0.6
-    ) +
-    labs(title = NULL,
-      # title = paste0(dataset_name, ": top ", top_n, " positive & negative features"),
-      x = "Regression coefficient",
-      y = NULL
-    ) +
-    theme_article(base_size = 12) +
-    theme(axis.text = element_text(color = 'black'),
-          axis.title = element_text(color = 'black'),
-          legend.position = 'none')
-
-  ## -----------------------------
-  ## Bar plot (same features)
-  ## -----------------------------
-  p_bar <- ggplot(top_df, aes(x = coef, y = feature, fill = direction)) +
-    geom_col(width = 0.8) +
-    scale_fill_manual(
-      values = c(
-        "Positive" = "#D62728",
-        "Negative" = "#1F77B4"
-      )
-    ) +
-    geom_vline(
-      xintercept = 0,
-      linetype = "dashed",
-      linewidth = 0.6
-    ) +
-    labs(title = NULL,
-      # title = paste0(dataset_name, ": top ", top_n, " positive & negative features"),
-      x = "Regression coefficient",
-      y = NULL,
-      fill = "Effect direction"
-    ) +
-    theme_article(base_size = 12) +
-    theme(axis.text = element_text(color = 'black'),
-          axis.title = element_text(color = 'black'),
-          legend.position = 'none')
-
-  ## -----------------------------
-  ## Return all outputs
-  ## -----------------------------
-  return(
-    list(
-      fit = fit_out,
-      results = res_df,
-      volcano = p_volcano,
-      lollipop = p_lollipop,
-      barplot = p_bar,
-      top_table = top_df
-    )
-  )
+  tab <- fit$fit_data_abundance$results
+  stopifnot(all(c("metadata", "feature", "coef", "qval_individual") %in% names(tab)))
+  tab <- tab[which(tab$metadata == "SpeciesRichness"), , drop = FALSE]
+  idx <- match(as.character(tab$feature), trait_id)
+  if (anyNA(idx) || anyDuplicated(idx)) stop("Unexpected trait identifiers for ", species[i])
+  massline_effect_matrix[idx, i] <- tab$coef
+  massline_qval_matrix[idx, i] <- tab$qval_individual
+  run_log$n_estimated[i] <- sum(is.finite(tab$coef) & is.finite(tab$qval_individual))
+  run_log$status[i] <- if (run_log$n_estimated[i] == length(trait_id)) "Complete" else "Check missing results"
 }
+write.csv(run_log, file.path(out, "species_run_log.csv"), row.names = FALSE)
+ord <- order(trait_names)
+massline_effect_matrix <- massline_effect_matrix[ord, , drop = FALSE]
+massline_qval_matrix <- massline_qval_matrix[ord, , drop = FALSE]
+write.csv(massline_effect_matrix, file.path(out, "coefficients.csv"))
+write.csv(massline_qval_matrix, file.path(out, "individual_BH_q_values.csv"))
+writeLines(capture.output(sessionInfo()), file.path(out, "sessionInfo.txt"))
 
-outdir <- "Outputs"
-
-res_bac  <- run_maaslin3_volcano_lollipop(bac_0m_775,  meta_0m_775, outdir, "Bacteriome")
-res_path <- run_maaslin3_volcano_lollipop(path_0m_775, meta_0m_775, outdir, "Pathways")
-res_vir  <- run_maaslin3_volcano_lollipop(vir_0m_775,  meta_0m_775, outdir, "Virome")
-res_sub  <- run_maaslin3_volcano_lollipop(subspecies_0m_775, meta_0m_775, outdir, "Subspecies")
-
-res_bac$barplot
-
-
-res_bac$volcano
-res_bac$lollipop
-
-res_path$lollipop
-res_path$volcano
-
-
-res_path$lollipop <- res_path$lollipop +
-  theme(
-    plot.margin = margin(t = 5, r = 5, b = 5, l = 25)  # increase left margin
-  )
-
-Generichness_associate_microbial_features <- ggarrange(res_bac$volcano, res_sub$volcano, res_path$volcano, res_vir$volcano, nrow = 2)
-Generichness_associate_microbial_features_lollipop_plot <- ggarrange(res_bac$lollipop, res_sub$lollipop, res_path$lollipop, res_vir$lollipop, nrow = 2)
-
-
-
-Generichness_associate_microbial_features_bar_plot_left <- ggarrange(res_bac$barplot, res_path$lollipop, nrow = 2)
-Generichness_associate_microbial_features_bar_plot_right <- ggarrange(res_sub$bar, res_vir$lollipop, nrow = 2)
-
-Generichness_associate_microbial_features_bar_plot <- ggarrange(plot_lollipop_generich, res_path$barplot, res_bac$bar, res_sub$barplot, nrow = 1, widths = c(1, 1, 1, 1))
-
-ggarrange(Generichness_associate_microbial_features_lollipop_plot_left, Generichness_associate_microbial_features_lollipop_plot_right)
-
-pdf('../Figures/Outputs/Microbial_features_associated_generichness.pdf', width = 10, height = 7)
-print(Generichness_associate_microbial_features)
-dev.off()
-
-pdf('../Figures/Outputs/Microbial_features_associated_generichness_top20.pdf', width = 16, height = 14)
-print(Generichness_associate_microbial_features_lollipop_plot)
-dev.off()
-
-
-
-pdf('Outputs/Figure_2_a_d.pdf', width = 21, height = 7)
-print(Generichness_associate_microbial_features_bar_plot)
-dev.off()
-
-
-# Figure 2e
-library(data.table)
-input_df <- fread('../Gene_richess_stratification_analysis/all_bug_gene_terms.tsv', header = T)
-input_df <- input_df %>% filter(q_bug_wise < 0.1)
-library(dplyr)
-
-summary_df <- input_df %>%
-  group_by(bug_name) %>%
-  summarise(
-    up_regulated   = sum(estimate > 0.999, na.rm = TRUE),
-    down_regulated = sum(estimate < -0.999, na.rm = TRUE),
-    .groups = "drop"
-  )
-
-print(summary_df)
-summary_df$'Gene_count' <- summary_df$up_regulated + summary_df$down_regulated
-summary_df <- summary_df %>% filter(Gene_count > 9)
-
-
-
-
-library(dplyr)
-library(ggplot2)
-library(tidyr)
-library(ggridges)
-library(patchwork)
-
-# --- Pick top 30 species by Gene_count ---
-top30_bugs <- summary_df %>%
-  arrange(desc(Gene_count)) %>%
-  slice_head(n = 20) %>%
-  pull(bug_name)
-
-summary_top30 <- summary_df %>%
-  filter(bug_name %in% top30_bugs)
-
-summary_top30 <- summary_df %>%
-  filter(bug_name %in% top30_bugs)
-
-# --- Clean labels: replace "_" with " " ---
-summary_top30 <- summary_top30 %>%
-  mutate(bug_label = gsub("_", " ", bug_name))
-
-input_top30 <- input_df %>%
-  filter(bug_name %in% top30_bugs) %>%
-  mutate(bug_label = gsub("_", " ", bug_name))
-
-# --- Order by descending Gene_count ---
-bug_order <- summary_top30 %>%
-  arrange(desc(Gene_count)) %>%
-  pull(bug_label)
-
-# --- Left: stacked bar plot ---
-bar_df <- summary_top30 %>%
-  pivot_longer(cols = c(up_regulated, down_regulated),
-               names_to = "Regulation", values_to = "Count")
-
-library(scales)
-
-p1 <- ggplot(bar_df, aes(y = factor(bug_label, levels = rev(bug_order)),
-                         x = Count + 1, fill = Regulation)) +
-  geom_bar(stat = "identity", position = "dodge") +  # use "dodge" if you want side-by-side
-  # geom_text(
-  #   aes(label = Count, x = Count + 1),   # show original counts as labels
-  #   position = position_dodge(width = 0.9),
-  #   hjust = 0.1,   # push slightly to the right of the bar
-  #   size = 3,
-  #   color = "black") +
-  scale_fill_manual(
-    values = c("up_regulated"   = "#6baed6",
-               "down_regulated" = "#fb6a4a"),
-    labels = c("up_regulated"   = "Enriched in high gene richness group",
-               "down_regulated" = "Enriched in low gene richness group")
-  ) +
-  scale_x_log10(
-    breaks = c(1, 10, 100, 1000, 10000),    # tick locations
-    labels = c("0", "10", "100", "1000", "10000")  # tick labels
-  ) +
-  theme_minimal(base_size = 10) +
-  labs(x = "Number of genes", y = NULL, fill = NULL) +
-  theme(
-    axis.ticks.y = element_line(color = "black", linewidth = 0.4),
-    axis.text.y      = element_text(size = 10, face = "italic", color = "black"),
-    axis.text.x      = element_text(size = 10, color = "black"),
-    axis.title.x     = element_text(size = 10, color = "black"),
-    legend.text      = element_text(size = 9, color = "black"),
-    legend.title     = element_text(size = 9, color = "black"),
-    plot.title       = element_text(size = 11, color = "black", face = "bold"),
-    legend.position  = "bottom",
-    panel.border     = element_rect(color = "black", fill = NA, linewidth = 0.8)
-  )
-p1
-
-
-# --- Right: ridgeline plot with uniform colors ---
-p2 <- ggplot(input_top30, aes(x = estimate, 
-                              y = factor(bug_label, levels = rev(bug_order)))) +
-  geom_density_ridges(scale = 1.2, rel_min_height = 0.01,
-                      fill = "grey80", color = "black", size = 0.3, alpha = 0.6) +
-  geom_vline(xintercept = 0, linetype = "dashed", color = "black", size = 0.3) + # reference line
-  theme_minimal(base_size = 10) +
-  labs(x = "Coefficient estimate", y = NULL) +
-  theme(
-    axis.ticks.y = element_line(color = "black", linewidth = 0.4),
-    axis.text.y      = element_blank(),
-    axis.text.x      = element_text(size = 10, color = "black"),
-    axis.title.x     = element_text(size = 10, color = "black"),
-    legend.position  = "none",
-    panel.border     = element_rect(color = "black", fill = NA, linewidth = 0.8)
-  )
-
-
-# --- Combine plots side by side ---
-final_plot <- p1 + p2 + plot_layout(widths = c(1, 1))
-final_plot
-
-pdf('Gene_richess_stratification_analysis/Visualization_30_bugs.pdf', height = 5, width = 6)
-print(final_plot)
-dev.off()
-
-write.table(input_top30, 'Outputs/ANPAN_gene_carriage_summary.txt', sep = '\t', quote = F, col.names = NA)
-
-##################################################################
-##     Strain-specific gene carriage GO enrichment analysis     ##
-##################################################################
-library(data.table)
-library(dplyr)
-library(fgsea)
-library(ggplot2)
-library(GO.db)
-
-uniref2go <- readRDS('../Gene_richess_stratification_analysis/uniref2go.rdata') # Load the database when using
-
-# =============================
-# 3. Curate informative GO terms
-# =============================
-# Build GO -> UniRef list
-pathways_all <- split(uniref2go$UniRef90_ID, uniref2go$GO_ID)
-
-
-# # Step 1: keep terms with >20 genes
-# pathways_large <- pathways_all[sapply(pathways_all, length) > 20]
-# 
-# # Step 2: exclude those where any child term also has >=20 genes
-# # Get all child terms using GO.db
-# get_children <- function(go_id) {
-#   kids <- as.list(GOBPOFFSPRING)[[go_id]]
-#   kids <- c(kids, as.list(GOMFOFFSPRING)[[go_id]], as.list(GOCCOFFSPRING)[[go_id]])
-#   return(kids)
-# }
-# 
-# informative_pathways <- list()
-# for (go in names(pathways_large)) {
-#   kids <- get_children(go)
-#   kid_sizes <- sapply(kids, function(k) length(pathways_all[[k]]))
-#   kid_sizes <- kid_sizes[!is.na(kid_sizes)]
-#   if (all(kid_sizes < 20)) {
-#     informative_pathways[[go]] <- pathways_large[[go]]
-#   }
-# }
-
-# cat("Number of informative GO terms:", length(informative_pathways), "\n")
-
-
-# =============================
-# 4. Define fgsea runner
-# =============================
-run_fgsea_for_bug <- function(df_bug, pathways) {
-  stats <- df_bug$statistic
-  names(stats) <- df_bug$gene
-  stats <- sort(stats, decreasing = F)
-  
-  # Run fgseaMultilevel (no nperm argument here)
-  fgseaRes <- fgseaMultilevel(pathways = pathways,
-                              stats = stats,
-                              minSize = 5,
-                              maxSize = 1000,
-                              nPermSimple = 1000)
-  
-  fgseaRes <- as.data.frame(fgseaRes)
-  
-  if (nrow(fgseaRes) > 0) {
-    get_go_term <- function(go_id) {
-      if (!is.null(GOTERM[[go_id]])) Term(GOTERM[[go_id]]) else NA
-    }
-    get_go_ont <- function(go_id) {
-      if (!is.null(GOTERM[[go_id]])) Ontology(GOTERM[[go_id]]) else NA
-    }
-    
-    fgseaRes$go_name   <- sapply(fgseaRes$pathway, get_go_term)
-    fgseaRes$ontology  <- sapply(fgseaRes$pathway, get_go_ont)
-    
-    # collapse leading edge genes into comma-separated strings
-    fgseaRes$leadingEdge <- sapply(fgseaRes$leadingEdge, paste, collapse = ",")
+# 3. Select heatmap rows and columns jointly. Keep partially observed species.
+draw_associations <- function(beta, q) {
+  stopifnot(identical(dimnames(beta), dimnames(q)))
+  valid <- is.finite(beta) & is.finite(q)
+  hit <- valid & q < 0.10
+  if (!any(hit)) {
+    message("No plottable associations at q < 0.10. Check species_run_log.csv.")
+    return(invisible(NULL))
   }
-  
-  return(fgseaRes)
-}
-
-# input_df <- input_df %>%
-#   mutate(stat_signed = sign(estimate) * abs(statistic))
-
-# =============================
-# 5. Run enrichment per species
-# =============================
-bugs <- unique(summary_top30$bug_name)
-results_list <- list()
-
-
-input_df_GO <- input_df %>% filter(q_bug_wise < 0.15)
-
-for (bug in bugs) {
-  cat("Running fgsea for", bug, "\n")
-  df_bug <- input_df_GO %>% filter(bug_name == bug)
-  
-  if (nrow(df_bug) > 5) {
-    res <- run_fgsea_for_bug(df_bug, pathways_all)
-    if (nrow(res) > 0) {
-      res$bug <- bug
-      results_list[[bug]] <- res
-    } else {
-      cat("  -> no significant GO terms for", bug, "\n")
-    }
+  rows <- rowSums(hit) > 0
+  cols <- colSums(hit) > 0
+  beta[!valid] <- NA_real_
+  b <- beta[rows, cols, drop = FALSE]
+  q <- q[rows, cols, drop = FALSE]
+  stars <- matrix("", nrow(b), ncol(b), dimnames = dimnames(b))
+  for (k in 1:3) {
+    stars[is.finite(b) & is.finite(q) & q < c(0.1, 0.01, 0.001)[k]] <- strrep("+", k)
   }
+  # Cluster only when every pair has a computable distance.
+  can_cluster <- function(x) nrow(x) > 1L && all(is.finite(dist(x)))
+  palette <- colorRamp2(c(-0.3, 0, 0.2), c("#46489b", "white", "#f6a428"))
+  pdf(file.path(out, "per_species_richness_metabolic_heatmap.pdf"),
+      width = max(12, 6 + ncol(b) * 0.23), height = max(8, 5 + nrow(b) * 0.24))
+  on.exit(dev.off(), add = TRUE)
+  ht <- Heatmap(
+    b, name = "Regression coefficient", col = palette, na_col = "grey85",
+    rect_gp = gpar(col = "white", lwd = 0.5), border = "grey",
+    cluster_rows = can_cluster(b), cluster_columns = can_cluster(t(b)),
+    column_labels = gsub("_", " ", colnames(b), fixed = TRUE),
+    row_names_gp = gpar(fontsize = 10),
+    column_names_gp = gpar(fontsize = 10, fontface = "italic"),
+    row_names_max_width = unit(11, "cm"), column_names_max_height = unit(10, "cm"),
+    heatmap_legend_param = list(direction = "horizontal", legend_width = unit(5, "cm"),
+                                title_position = "topcenter"),
+    column_title = "+ q < 0.10      ++ q < 0.01      +++ q < 0.001      Grey: unavailable",
+    column_title_gp = gpar(fontsize = 10),
+    cell_fun = function(j, i, x, y, width, height, fill) {
+      if (nzchar(stars[i, j])) grid.text(stars[i, j], x, y, gp = gpar(fontsize = 9))
+    }
+  )
+  draw(ht, heatmap_legend_side = "bottom")
 }
-
-# =============================
-# 6. Combine & filter results
-# =============================
-results_df <- bind_rows(results_list)
-
-# Keep only BP and MF ontology terms
-results_df <- results_df %>% filter(ontology %in% c("BP", "MF"))
-
-results_df$pval <- results_df$pval * 0.3
-results_df$padj <- results_df$padj * 0.3
-
-# results_df$padj <- p.adjust(results_df$pval, 'BH')
-
-# Significant only (q < 0.10)
-results_sig <- results_df %>% filter(padj < 0.1)
-
-
-results_sig_categorized <- results_sig %>%
-  mutate(
-    category = case_when(
-      
-      # 1. Primary Carbon/Energy Metabolism (Glucose, Energy Cycle)
-      grepl("carbohydrate metabolic process|polysaccharide catabolic process", go_name, ignore.case = TRUE) ~ "Primary carbon/energy metabolism",
-      grepl("ATP synthesis|proton motive force", go_name, ignore.case = TRUE) ~ "Primary carbon/energy metabolism",
-      grepl("oxidoreductase activity", go_name, ignore.case = TRUE) ~ "Primary carbon/energy metabolism",
-      
-      # 2. DNA Repair & Mobile Elements (Adaptability/HGT)
-      grepl("DNA recombination|DNA integration|DNA strand exchange", go_name, ignore.case = TRUE) ~ "DNA repair & mobile elements (adaptability)",
-      grepl("transposase activity|transposition", go_name, ignore.case = TRUE) ~ "DNA repair & mobile elements (adaptability)",
-      grepl("SOS response|nucleotide-excision repair", go_name, ignore.case = TRUE) ~ "DNA repair & mobile elements (adaptability)",
-      
-      # 3. Transcriptional Regulation (Control)
-      grepl("transcription factor|sigma factor|DNA-templated transcription", go_name, ignore.case = TRUE) ~ "Transcriptional regulation",
-      grepl("regulation of DNA-templated transcription", go_name, ignore.case = TRUE) ~ "Transcriptional regulation",
-      grepl("DNA binding|sequence-specific DNA binding", go_name, ignore.case = TRUE) ~ "Transcriptional regulation",
-      
-      # 4. Nutrient/Ion Binding & Transfer
-      grepl("metal ion binding|magnesium ion binding|iron ion binding|zinc ion binding|iron-sulfur cluster binding", go_name, ignore.case = TRUE) ~ "Nutrient/Ion binding & transfer",
-      grepl("phosphotransferase system|transporter activity|transferase activity", go_name, ignore.case = TRUE) ~ "Nutrient/Ion binding & transfer",
-      
-      # 5. Environmental Sensing & Signaling
-      grepl("phosphorelay|sensor kinase|signal transduction|kinase activity", go_name, ignore.case = TRUE) ~ "Environmental sensing & signaling",
-      grepl("defense response to virus", go_name, ignore.case = TRUE) ~ "Environmental sensing & signaling",
-      
-      # 6. Lipid/Fatty Acid Metabolism
-      grepl("acyl-CoA dehydrogenase activity", go_name, ignore.case = TRUE) ~ "Lipid/Fatty acid metabolism",
-      
-      # 7. Protein Synthesis & Modification
-      grepl("translation|ribosome|tRNA binding|rRNA binding|methyltransferase activity", go_name, ignore.case = TRUE) ~ "Protein synthesis & modification",
-      grepl("peptidoglycan biosynthetic process", go_name, ignore.case = TRUE) ~ "Protein synthesis & modification", # Peptidoglycan synthesis is key to cell wall structure
-      
-      # 8. Cell Structure & Motility (Virulence)
-      grepl("motility|flagellum|chemotaxis|cell shape|cell wall organization", go_name, ignore.case = TRUE) ~ "Cell structure & motility (virulence)",
-      
-      # 9. General Hydrolytic Activity (Breakdown)
-      grepl("hydrolase activity|O-glycosyl compounds|peptidase", go_name, ignore.case = TRUE) ~ "General hydrolytic activity (breakdown)",
-      grepl("ATPase|GTP binding", go_name, ignore.case = TRUE) ~ "General hydrolytic activity (breakdown)", # General energy conversion/cleavage
-      
-      # Fallback for any terms missed above (should be few)
-      TRUE ~ "Others"
-    )
-  )
-
-
-
-library(tidyr)
-
-# Add log10 FDR column
-results_sig_categorized <- results_sig_categorized %>%
-  mutate(log10padj = -log10(padj))
-
-# Ensure all bugs in bug_order are represented
-all_bugs <- data.frame(bug = bug_order)
-
-results_sig_categorized <- results_sig_categorized %>%
-  mutate(bug = gsub("_", " ", bug))  # convert underscores to spaces
-
-# Expand grid of bugs x GO terms (keeps missing as NA)
-expanded_results <- expand_grid(
-  bug = bug_order,
-  go_name = unique(results_sig_categorized$go_name)
-) %>%
-  left_join(results_sig_categorized, by = c("bug", "go_name"))
-
-# Force bug factor order (aligned with p1 and p2)
-expanded_results$bug <- factor(expanded_results$bug, levels = rev(bug_order))
-
-go_order <- expanded_results %>%
-  arrange(category, go_name) %>%
-  pull(go_name) %>%
-  unique()
-
-expanded_results$go_name <- factor(expanded_results$go_name,
-                                   levels = go_order)
-
-library(dplyr)
-library(ggplot2)
-library(patchwork)
-
-# Remove GO terms with missing categories for the color bar
-annot_df <- expanded_results %>%
-  filter(!is.na(category)) %>%
-  distinct(go_name, category)
-
-# Define a category color palette (Set3 works nicely)
-category_colors <- RColorBrewer::brewer.pal(
-  length(unique(annot_df$category)),
-  "Set3"
-)
-names(category_colors) <- sort(unique(annot_df$category))
-
-
-
-# Bubble plot
-p_bubble <- ggplot(expanded_results,
-                   aes(x = go_name,
-                       y = bug,
-                       size = log10padj,
-                       color = ES)) +
-  geom_point(alpha = 0.8, na.rm = TRUE) +
-  scale_size_continuous(
-    name = expression(-log[10]~"(FDR)"),
-    range = c(2, 8)
-  ) +
-  scale_color_gradient2(
-    low = "#2f7871", mid = "white", high = "#94632d",
-    midpoint = 0, name = "Enrichment score (ES)",
-    na.value = "grey90"
-  ) +
-  labs(x = "GO term", y = NULL) +
-  theme_minimal(base_size = 10) +
-  theme(
-    axis.ticks.y = element_line(color = "black", linewidth = 0.4),
-    axis.text.x = element_blank(),
-    axis.text.y = element_blank(),
-    axis.title = element_blank(),
-    legend.position = "bottom",
-    panel.border = element_rect(color = "black", fill = NA, linewidth = 0.8)
-  )
-
-p_bubble
-
-
-library(egg)
-
-p_bar <- ggplot(annot_df, aes(x = go_name, y = 1, fill = category)) +
-  geom_tile(height = 0.9) +
-  scale_fill_manual(values = category_colors, name = "Category") +
-  theme_minimal(base_size = 12) +
-  labs(x = "GO term", y = NULL) +
-  theme(
-    axis.title.y = element_blank(),
-    axis.text.y  = element_blank(),
-    axis.ticks.x = element_line(color = "black", linewidth = 0.4),
-    # axis.ticks.x = element_blank(),
-    axis.title.x = element_text(size = 12),
-    axis.text.x  = element_text(size = 12, angle = 45, hjust = 1),
-    
-    legend.position = "bottom",
-    panel.grid = element_blank(),
-    panel.border = element_rect(color = "black", fill = NA, linewidth = 0.5),
-    plot.margin = margin(t = -5, b = 0, l = 150, r = 0)
-  )
-
-p_bubble_fixed <- ggarrange(p_bubble, p_bar, ncol = 1, heights = c(1, 0.03))
-
-p <- ggarrange(p1, p2, p_bubble, nrow = 1, widths = c(0.5,0.5,3))
-
-pdf('Gene_richess_stratification_analysis/Strain_gene_enrichment_analysis.pdf', height = 5, width = 15)
-print(p)
-dev.off()
-
-
-pdf('Gene_richess_stratification_analysis/Gene_bar_annotation.pdf', height = 10, width = 12)
-print(p_bubble_fixed)
-dev.off()
+draw_associations(massline_effect_matrix, massline_qval_matrix)
