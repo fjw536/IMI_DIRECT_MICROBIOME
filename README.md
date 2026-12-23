@@ -44,4 +44,4 @@ The repository provides analysis code. Participant-level clinical, metabolomic a
 
 ## Contact
 
-For questions about the code or study, contact Yong Fan(yong.fan@sund.ku.dk) or Oluf Borbye Pedersen(oluf@sund.ku.dk).
+For questions about the code or study, contact Yong Fan (yong.fan@sund.ku.dk) or Oluf Borbye Pedersen (oluf@sund.ku.dk).
