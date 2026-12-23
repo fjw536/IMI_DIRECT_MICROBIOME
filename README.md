@@ -2,7 +2,8 @@
 
 Analysis code accompanying **Fan et al. *A depleted but modifiable gut microbiome predicts incident type 2 diabetes*.**
 
-This repository contains R and Python code for investigating whether gut microbial gene family richness at baseline is associated with progression from prediabetes to type 2 diabetes (T2D) over four years. The analyses combine stool metagenomics, plasma metabolomics and clinical measurements. They also examine how microbial richness and individual bacterial species respond to dietary interventions.
+This repository contains R and Python code for investigating whether gut microbial gene family richness at baseline is associated with progression from prediabetes to type 2 diabetes (T2D) over four years. 
+The analyses combine stool metagenomics, plasma metabolomics and clinical measurements. They also examine how microbial richness and individual bacterial species respond to dietary interventions.
 
 ## Study populations
 
@@ -27,11 +28,6 @@ The two follow-up groups are subsets of the IMI-DIRECT cohort. FINRISK provides 
 | [Figure_5.R](./Figure_5.R) | Visualization and comparison of areas under the receiver operating characteristic curve (AUCs) across predictor sets and glycemic outcomes. |
 | [Figure_6.R](./Figure_6.R) | Paired changes in richness after Mediterranean and personalized postprandial-targeting diets, dietary responses of SHAP-ranked bacterial species and associations with changes in circulating cytokines. |
 
-### How the analyses connect
-
-- **Figure 4** combines replicated pairwise associations to identify microbial feature–metabolite–clinical trait triplets for mediation analysis.
-- **Figure 5** compares model performance using AUC estimates across iterations, predictor sets and glycemic outcome comparisons.
-- **Figure 6b** uses `Bacterial_species.txt`, which combines mean absolute SHAP values with adjusted P values for the two dietary interventions. SHAP values determine species order. Bubble size represents the statistical significance of the within-diet change.
 
 ### Prediction models
 
